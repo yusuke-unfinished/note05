@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Factory v10.2 (Auto Image)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans JP', sans-serif; background-color: #0F172A; color: #E2E8F0; }
+        
+        /* Markdown Styles */
+        .prose h1, .prose h2, .prose h3 { color: #E2E8F0; margin-top: 1.5em; margin-bottom: 0.5em; font-weight: bold; }
+        .prose h1 { font-size: 1.8em; border-bottom: 2px solid #334155; }
+        .prose h2 { font-size: 1.5em; border-left: 5px solid #8B5CF6; padding-left: 0.5em; }
+        .prose p, .prose ul, .prose ol { color: #CBD5E1; margin-bottom: 1em; line-height: 1.8; }
+        .prose strong { color: #A78BFA; }
+        
+        /* Paid Mode Styles */
+        .mode-paid .prose h2 { border-color: #F59E0B; }
+        .mode-paid .prose strong { color: #FCD34D; }
+        
+        .glass-panel { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .topic-card:hover { transform: translateY(-2px); border-color: #8B5CF6; background: rgba(139, 92, 246, 0.1); cursor: pointer; }
+        
+        /* Image Gen Styles */
+        .generated-image-container { position: relative; border-radius: 0.5rem; overflow: hidden; border: 1px solid #4B5563; margin-bottom: 1.5rem; background: #1e293b; min-height: 200px; display: flex; align-items: center; justify-content: center; }
+        .generated-image { width: 100%; height: auto; display: block; }
+        .image-placeholder { color: #64748b; font-size: 0.9rem; text-align: center; }
+        .image-download-btn { position: absolute; bottom: 10px; right: 10px; background: rgba(0,0,0,0.7); color: white; padding: 5px 10px; border-radius: 5px; font-size: 0.8rem; cursor: pointer; transition: background 0.2s; }
+        .image-download-btn:hover { background: rgba(0,0,0,0.9); }
+
+        .loader { border: 3px solid rgba(255,255,255,0.1); border-radius: 50%; border-top: 3px solid #8B5CF6; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .hashtag-chip { display: inline-block; background-color: rgba(139, 92, 246, 0.2); color: #A78BFA; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.875rem; margin-right: 0.5rem; margin-bottom: 0.5rem; border: 1px solid rgba(139, 92, 246, 0.4); }
+        
+        .toggle-checkbox:checked { right: 0; border-color: #F59E0B; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #F59E0B; }
+        .thread-line { position: absolute; left: 24px; top: 48px; bottom: -16px; width: 2px; background-color: #334155; z-index: 0; }
+        .thread-item:last-child .thread-line { display: none; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="border-b border-gray-700 sticky top-0 z-50 bg-[#0F172A]/90 backdrop-blur">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                    <span class="text-2xl">🏭</span> Gemini Factory <span class="text-xs bg-violet-600 px-1 rounded">v10.2 AutoImg</span>
+                </h1>
+                <div class="relative group">
+                    <select id="modelSelect" class="text-xs bg-gray-800 border border-gray-600 rounded px-2 py-1 text-gray-300 focus:outline-none focus:border-blue-500 min-w-[200px]">
+                        <option value="" disabled selected>モデル一覧を取得中...</option>
+                    </select>
+                    <div id="modelStatus" class="absolute -bottom-5 left-0 text-[10px] text-gray-400 whitespace-nowrap"></div>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <button onclick="clearApiKey()" class="text-xs text-gray-400 hover:text-red-400 underline">APIキー削除</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
+
+        <!-- API Key Modal -->
+        <div id="apiKeyModal" class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center hidden">
+            <div class="bg-gray-800 p-8 rounded-xl max-w-md w-full border border-gray-600 shadow-2xl">
+                <h2 class="text-xl font-bold text-white mb-4">初期設定</h2>
+                <p class="text-gray-400 text-sm mb-4">Gemini APIキーを入力してください。<br>入力後、利用可能な最新モデル一覧を自動取得します。</p>
+                <input type="password" id="inputApiKey" placeholder="sk-..." class="w-full bg-gray-900 border border-gray-600 rounded px-4 py-2 text-white mb-4 focus:border-blue-500 outline-none">
+                <button onclick="saveApiKey()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 rounded transition">保存して開始</button>
+                <p class="text-xs text-gray-500 mt-4 text-center">
+                    <a href="https://aistudio.google.com/app/apikey" target="_blank" class="underline hover:text-blue-400">APIキーを取得する (Google AI Studio)</a>
+                </p>
+                <div id="apiCheckStatus" class="mt-2 text-xs text-center text-yellow-400 hidden"></div>
+            </div>
+        </div>
+
+        <!-- Step 1: Input -->
+        <section id="inputSection" class="glass-panel p-8 rounded-xl shadow-lg max-w-3xl mx-auto border-t-4 border-violet-500">
+            <h2 class="text-2xl font-bold text-white mb-6 text-center">記事企画 & 生成セットアップ</h2>
+            
+            <div class="space-y-6">
+                <!-- Keywords -->
+                <div>
+                    <label class="block text-sm font-bold text-violet-400 mb-2">① キーワード (複数可)</label>
+                    <input type="text" id="keyword" placeholder="例：AI副業, Note収益化, 時短術 (カンマ区切り)" 
+                        class="w-full bg-gray-800 border border-gray-600 rounded-lg px-4 py-3 text-white focus:ring-2 focus:ring-violet-500 outline-none text-lg shadow-inner">
+                </div>
+
+                <!-- Reference -->
+                <div class="bg-gray-900 p-4 rounded-lg border border-gray-700">
+                    <label class="block text-sm font-bold text-blue-400 mb-2">② 参考記事・資料 (任意)</label>
+                    <input type="text" id="refUrl" placeholder="参考記事のURL (例: https://note.com/...)" 
+                        class="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-white text-sm mb-2 outline-none focus:border-blue-500">
+                    <textarea id="refContent" rows="3" 
+                        class="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-white text-sm outline-none focus:border-blue-500 placeholder-gray-500" 
+                        placeholder="【重要】URLの中身をAIが読めない場合があります。確実に反映させたい場合は、記事の本文をここにコピペしてください。"></textarea>
+                </div>
+
+                <!-- My Stance -->
+                <div class="bg-gray-900 p-4 rounded-lg border border-gray-700">
+                    <label class="block text-sm font-bold text-pink-400 mb-2">③ あなたの価値観・スタンス (任意)</label>
+                    <textarea id="myStance" rows="2" class="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-white text-sm outline-none focus:border-pink-500 placeholder-gray-500" placeholder="例：精神論より具体的な数字が好き、失敗談こそ価値がある..."></textarea>
+                </div>
+
+                <button onclick="analyzeTrends()" id="analyzeBtn" class="w-full bg-violet-600 hover:bg-violet-500 text-white font-bold py-3 rounded-lg shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95">
+                    <span id="analyzeIcon">🔍</span>
+                    <span>分析してテーマ案を出す</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Status Bar -->
+        <div id="statusSection" class="hidden max-w-3xl mx-auto">
+            <div class="bg-gray-800 rounded-lg p-4 flex items-center gap-4 border border-gray-700 shadow-lg">
+                <div class="loader" id="statusLoader"></div>
+                <div class="flex-grow">
+                    <p id="statusText" class="text-sm font-bold text-violet-400 typing">AI AGENT IS WORKING...</p>
+                    <p id="statusSub" class="text-xs text-gray-500">Geminiが市場トレンドを分析中...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 2: Topic Selection & Mode Switch -->
+        <section id="topicsSection" class="hidden fade-in">
+            
+            <!-- Mode Switcher -->
+            <div class="glass-panel p-4 rounded-xl mb-6 flex flex-col md:flex-row justify-between items-center gap-4 border border-gray-700">
+                <div class="flex items-center gap-2">
+                    <h3 class="text-lg font-bold text-white">記事テーマ案 (20選)</h3>
+                    <span class="text-xs text-gray-400 ml-2">クリックして生成を開始</span>
+                </div>
+
+                <!-- Toggle -->
+                <div class="flex items-center gap-3 bg-gray-900 p-2 rounded-lg border border-gray-600">
+                    <span class="text-sm font-bold text-blue-400">無料記事</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="paidToggle" class="sr-only peer">
+                        <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-yellow-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-yellow-600"></div>
+                    </label>
+                    <span class="text-sm font-bold text-yellow-500">有料記事 (収益化)</span>
+                </div>
+            </div>
+            
+            <div id="topicsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Topics will be injected here -->
+            </div>
+            
+            <div class="text-center mt-8">
+                <button onclick="resetAll()" class="text-sm text-gray-400 hover:text-white border border-gray-600 px-4 py-2 rounded hover:bg-gray-800 transition">キーワード入力に戻る</button>
+            </div>
+        </section>
+
+        <!-- Step 3 & 4: Article Generation -->
+        <section id="articleSection" class="hidden fade-in space-y-4">
+            
+            <!-- Navigation Back -->
+            <div class="flex justify-start">
+                <button onclick="backToTopics()" class="text-sm text-gray-400 hover:text-white flex items-center gap-2 px-3 py-1 rounded hover:bg-gray-800 transition-colors">
+                    <span>←</span> テーマ一覧に戻る
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Left Column: Outline -->
+                <div class="space-y-6">
+                    <div class="space-y-4">
+                        <div class="bg-gray-800 px-4 py-2 rounded-t-lg border-b border-gray-700 flex justify-between items-center">
+                            <span class="text-sm font-bold text-gray-300">📊 構成案 (Outline)</span>
+                            <span id="outlineBadge" class="text-xs bg-gray-700 text-gray-400 px-2 py-1 rounded">Normal Mode</span>
+                        </div>
+                        <div class="glass-panel p-6 rounded-b-lg min-h-[600px] max-h-[800px] overflow-y-auto custom-scrollbar">
+                            <div id="outlineContent" class="prose prose-invert max-w-none text-sm"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Full Body & Image & Threads -->
+                <div class="space-y-8">
+                    <!-- Note Body -->
+                    <div class="space-y-4">
+                        <div class="bg-blue-900/30 px-4 py-2 rounded-t-lg border-b border-blue-800/50 flex justify-between items-center" id="articleHeader">
+                            <span class="text-sm font-bold text-blue-300">📝 記事本文 (Draft)</span>
+                            <button onclick="copyArticle()" class="text-xs bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded transition">本文コピー</button>
+                        </div>
+                        <div class="glass-panel p-6 rounded-b-lg min-h-[400px] max-h-[600px] overflow-y-auto custom-scrollbar" id="articleContainer">
+                            
+                            <!-- Image Generation Area (Top) -->
+                            <div id="imageArea" class="mb-6">
+                                <div class="generated-image-container">
+                                    <div class="image-placeholder animate-pulse">
+                                        <span class="text-2xl block mb-2">🎨</span>
+                                        記事生成後に、図解を自動生成します...
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="articleContent" class="prose prose-invert max-w-none text-sm"></div>
+                            
+                            <!-- Hashtags -->
+                            <div class="mt-6 pt-4 border-t border-gray-700">
+                                <div class="flex justify-between items-center mb-2">
+                                    <span class="text-xs font-bold text-indigo-300">🏷️ 推奨ハッシュタグ</span>
+                                    <button onclick="copyHashtags()" class="text-[10px] text-gray-400 hover:text-white">タグコピー</button>
+                                </div>
+                                <div id="hashtagContent" class="flex flex-wrap gap-2 text-sm">
+                                    <span class="text-gray-500 text-xs">...</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Threads Post -->
+                    <div class="space-y-4">
+                        <div class="bg-black/60 px-4 py-2 rounded-t-lg border-b border-gray-700 flex justify-between items-center">
+                            <span class="text-sm font-bold text-white flex items-center gap-2">
+                                <span class="w-4 h-4 rounded-full bg-white text-black flex items-center justify-center font-bold text-[10px]">@</span>
+                                Threads投稿案
+                            </span>
+                            <button onclick="copyThreads()" class="text-xs bg-gray-700 hover:bg-gray-600 text-white px-3 py-1 rounded transition">全文コピー</button>
+                        </div>
+                        <div class="glass-panel p-6 rounded-b-lg bg-black/40">
+                            <div id="threadsContent" class="space-y-6">
+                                <span class="text-gray-500 text-xs text-center block">記事作成後に生成されます...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <script>
+        // --- API Key & Model Discovery ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const storedKey = localStorage.getItem('gemini_api_key');
+            if (!storedKey) {
+                document.getElementById('apiKeyModal').classList.remove('hidden');
+            } else {
+                fetchModels(storedKey);
+            }
+        });
+
+        async function saveApiKey() {
+            const key = document.getElementById('inputApiKey').value.trim();
+            if (!key) return alert('APIキーを入力してください');
+            
+            const statusDiv = document.getElementById('apiCheckStatus');
+            statusDiv.classList.remove('hidden');
+            statusDiv.innerText = "キーを確認し、利用可能なモデルを取得中...";
+            
+            const success = await fetchModels(key);
+            if (success) {
+                localStorage.setItem('gemini_api_key', key);
+                document.getElementById('apiKeyModal').classList.add('hidden');
+            } else {
+                statusDiv.innerText = "エラー: モデル一覧を取得できませんでした。キーを確認してください。";
+            }
+        }
+
+        function getApiKey() { return localStorage.getItem('gemini_api_key'); }
+        function clearApiKey() {
+            if(confirm('APIキーを削除しますか？')) {
+                localStorage.removeItem('gemini_api_key');
+                location.reload();
+            }
+        }
+
+        async function fetchModels(apiKey) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`;
+            const select = document.getElementById('modelSelect');
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error("API Key Invalid");
+                const data = await response.json();
+                const models = data.models.filter(m => m.supportedGenerationMethods.includes("generateContent"));
+                select.innerHTML = '';
+                models.sort((a, b) => {
+                    const nameA = a.name.toLowerCase();
+                    const nameB = b.name.toLowerCase();
+                    if (nameA.includes('flash') && !nameB.includes('flash')) return -1;
+                    return 0;
+                });
+                models.forEach(m => {
+                    const option = document.createElement('option');
+                    const value = m.name.replace('models/', '');
+                    option.value = value;
+                    option.text = `${value}`;
+                    select.appendChild(option);
+                });
+                document.getElementById('modelStatus').innerText = `✅ ${models.length}モデル取得済`;
+                return true;
+            } catch (e) {
+                console.error(e);
+                select.innerHTML = '<option value="gemini-1.5-flash">gemini-1.5-flash (Fallback)</option>';
+                return false;
+            }
+        }
+
+        // --- Core Gemini Caller with Retry ---
+        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+        async function callGemini(prompt, retries = 5) {
+            const apiKey = getApiKey();
+            if (!apiKey) {
+                document.getElementById('apiKeyModal').classList.remove('hidden');
+                throw new Error("API Key missing");
+            }
+
+            let modelName = document.getElementById('modelSelect').value || "gemini-1.5-flash";
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+            const payload = { contents: [{ parts: [{ text: prompt }] }] };
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429) {
+                        const waitTime = Math.pow(2, i) * 2000; 
+                        setStatus(true, "レート制限(429)...", `${waitTime/1000}秒待機して再試行します (${i+1}/${retries})`);
+                        await sleep(waitTime);
+                        continue;
+                    }
+
+                    if (!response.ok) {
+                        const err = await response.json();
+                        throw new Error(err.error?.message || "API Error");
+                    }
+
+                    const data = await response.json();
+                    return data.candidates[0].content.parts[0].text;
+
+                } catch (e) {
+                    if (i === retries - 1) throw e;
+                }
+            }
+        }
+
+        // --- Image Generation Logic (Imagen 3) ---
+        async function generateImage(title, articleBody) {
+            const apiKey = getApiKey();
+            if (!apiKey) return;
+
+            const imgArea = document.getElementById("imageArea");
+            imgArea.innerHTML = `
+                <div class="generated-image-container">
+                    <div class="image-placeholder animate-pulse">
+                        <span class="text-2xl block mb-2 text-violet-400">🎨</span>
+                        <span class="text-sm text-gray-400">図解画像を生成中...</span>
+                    </div>
+                </div>
+            `;
+            
+            try {
+                // Step 1: Create Image Prompt
+                const promptGenQuery = `
+                記事タイトル: "${title}"
+                記事本文(抜粋): "${articleBody.substring(0, 500)}..."
+
+                この記事のアイキャッチ画像（インフォグラフィック風）を生成するための、英語のプロンプトを作成してください。
+                【条件】
+                - フラットデザイン、ミニマル、ベクターアートスタイル。
+                - 背景は白または薄いグレー。
+                - テキストは含めない（No text）。
+                - 記事のテーマを象徴するシンプルなオブジェクトを中心にする。
+                - 出力は英語プロンプトのみ。
+                `;
+                const imagePrompt = await callGemini(promptGenQuery);
+
+                // Step 2: Call Imagen API
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-001:predict?key=${apiKey}`;
+                const payload = {
+                    instances: [{ prompt: imagePrompt }],
+                    parameters: { sampleCount: 1 }
+                };
+
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error("Image Gen Error");
+
+                const data = await response.json();
+                const base64Img = data.predictions[0].bytesBase64Encoded;
+                
+                // Display Image
+                imgArea.innerHTML = `
+                    <div class="generated-image-container">
+                        <img src="data:image/png;base64,${base64Img}" class="generated-image" alt="Generated Diagram">
+                        <a href="data:image/png;base64,${base64Img}" download="header-image.png" class="image-download-btn">📥 保存</a>
+                    </div>
+                `;
+
+            } catch (e) {
+                console.error(e);
+                imgArea.innerHTML = `<div class="p-4 text-xs text-red-400 text-center border border-red-900 rounded bg-red-900/20">画像生成エラー（API権限等を確認してください）</div>`;
+            }
+        }
+
+        function setStatus(loading, mainText, subText) {
+            const section = document.getElementById('statusSection');
+            if (loading) {
+                section.classList.remove('hidden');
+                document.getElementById('statusText').innerText = mainText;
+                document.getElementById('statusSub').innerText = subText || "";
+            } else {
+                section.classList.add('hidden');
+            }
+        }
+
+        function resetAll() {
+            document.getElementById('inputSection').classList.remove('hidden');
+            document.getElementById('topicsSection').classList.add('hidden');
+            document.getElementById('articleSection').classList.add('hidden');
+            document.getElementById('keyword').value = '';
+        }
+
+        function backToTopics() {
+            document.getElementById('articleSection').classList.add('hidden');
+            document.getElementById('topicsSection').classList.remove('hidden');
+            setStatus(false);
+        }
+
+        // --- Step 1: Trend Analysis (Multi Input) ---
+        async function analyzeTrends() {
+            const keyword = document.getElementById('keyword').value;
+            const stance = document.getElementById('myStance').value;
+            const refUrl = document.getElementById('refUrl').value;
+            const refContent = document.getElementById('refContent').value;
+            
+            if (!keyword) return alert("キーワードを入力してください");
+
+            document.getElementById('inputSection').classList.add('hidden');
+            setStatus(true, "トレンド分析中...", `キーワード: ${keyword}`);
+
+            let prompt = `
+            あなたはプロのWebマーケターです。
+            以下のキーワード群を掛け合わせ、Noteの記事タイトル案を20個リストアップしてください。
+            【キーワード】${keyword}
+            `;
+
+            if (stance) {
+                prompt += `\n【著者のスタンス】「${stance}」という視点を反映させてください。`;
+            }
+            if (refUrl) {
+                prompt += `\n【参考URL】${refUrl} (このURLの内容に関連させてください)`;
+            }
+            if (refContent) {
+                prompt += `\n【参考資料テキスト】\n${refContent}\n(この内容をベースにアイデアを出してください)`;
+            }
+
+            prompt += `
+            【条件】
+            - ターゲット: 本気で課題を解決したい層。
+            - 出力形式: JSON配列のみ（例: ["タイトル1", "タイトル2", ...]）
+            - 余計な説明は一切不要。
+            `;
+
+            try {
+                let text = await callGemini(prompt);
+                text = text.replace(/```json/g, '').replace(/```/g, '').trim();
+                const jsonMatch = text.match(/\[[\s\S]*\]/);
+                if (jsonMatch) text = jsonMatch[0];
+
+                let topics;
+                try {
+                    topics = JSON.parse(text);
+                } catch (e) {
+                    topics = text.split('\n').map(l => l.replace(/[\[\]",]/g, '').trim()).filter(l => l.length > 2);
+                }
+
+                renderTopics(topics);
+                setStatus(false);
+                document.getElementById('topicsSection').classList.remove('hidden');
+
+            } catch (e) {
+                alert("エラー: " + e.message);
+                document.getElementById('inputSection').classList.remove('hidden');
+                setStatus(false);
+            }
+        }
+
+        function renderTopics(topics) {
+            const grid = document.getElementById('topicsGrid');
+            grid.innerHTML = "";
+            topics.forEach((title, index) => {
+                const div = document.createElement('div');
+                div.className = "topic-card glass-panel p-4 rounded-lg border border-gray-700 hover:border-violet-500 relative group";
+                div.innerHTML = `
+                    <div class="text-xs text-gray-500 mb-2 font-mono">PLAN #${String(index + 1).padStart(2, '0')}</div>
+                    <div class="font-bold text-gray-200 group-hover:text-white">${title}</div>
+                    <div class="absolute bottom-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity text-violet-400 text-xs font-bold">執筆する →</div>
+                `;
+                div.onclick = () => startWriting(title);
+                grid.appendChild(div);
+            });
+        }
+
+        // --- Step 2: Writing & Threads ---
+        async function startWriting(title) {
+            const isPaid = document.getElementById('paidToggle').checked;
+            const stance = document.getElementById('myStance').value;
+            const refContent = document.getElementById('refContent').value;
+            const refUrl = document.getElementById('refUrl').value;
+            
+            document.getElementById('topicsSection').classList.add('hidden');
+            document.getElementById('articleSection').classList.remove('hidden');
+            
+            // UI Update
+            const outlineBadge = document.getElementById('outlineBadge');
+            const articleContainer = document.getElementById('articleContainer');
+            const articleHeader = document.getElementById('articleHeader');
+            
+            if (isPaid) {
+                outlineBadge.innerText = "有料記事モード";
+                outlineBadge.className = "text-xs bg-yellow-900 text-yellow-200 px-2 py-1 rounded";
+                articleContainer.classList.add("mode-paid");
+                articleHeader.className = "bg-yellow-900/30 px-4 py-2 rounded-t-lg border-b border-yellow-800/50 flex justify-between items-center";
+                articleHeader.querySelector('span').className = "text-sm font-bold text-yellow-300";
+            } else {
+                outlineBadge.innerText = "無料記事モード";
+                outlineBadge.className = "text-xs bg-blue-900 text-blue-200 px-2 py-1 rounded";
+                articleContainer.classList.remove("mode-paid");
+                articleHeader.className = "bg-blue-900/30 px-4 py-2 rounded-t-lg border-b border-blue-800/50 flex justify-between items-center";
+                articleHeader.querySelector('span').className = "text-sm font-bold text-blue-300";
+            }
+
+            document.getElementById('outlineContent').innerHTML = '<div class="text-gray-500 text-center mt-20">構成案を作成中...</div>';
+            document.getElementById('articleContent').innerHTML = '<div class="text-gray-500 text-center mt-20">待機中...</div>';
+            document.getElementById('hashtagContent').innerHTML = '<span class="text-gray-500">...</span>';
+            document.getElementById('threadsContent').innerHTML = '<span class="text-gray-500 text-center block mt-10">待機中...</span>';
+            // Reset image placeholder
+            document.getElementById('imageArea').innerHTML = `
+                <div class="generated-image-container">
+                    <div class="image-placeholder">
+                        <span class="text-xl block mb-2 text-gray-600">🎨</span>
+                        <span class="text-xs text-gray-500">記事生成後に画像を作成します</span>
+                    </div>
+                </div>`;
+
+            try {
+                // 1. Outline
+                setStatus(true, "構成案を作成中...", `タイトル: ${title}`);
+                let outlinePrompt = `タイトル: ${title}\nMarkdown形式で構成案を作成してください。`;
+                if (refContent) outlinePrompt += `\n【参考資料】以下の内容をベースに構成してください:\n${refContent}`;
+                if (refUrl) outlinePrompt += `\n【参考URL】${refUrl} の内容も踏まえてください。`;
+                if (stance) outlinePrompt += `\n【著者のスタンス】「${stance}」という視点で一貫させてください。`;
+                if (isPaid) outlinePrompt += `\n【有料記事】前半で信頼を得て、後半で核心的なノウハウを提供する構成に。`;
+
+                const outlineMd = await callGemini(outlinePrompt);
+                document.getElementById('outlineContent').innerHTML = marked.parse(outlineMd);
+                await sleep(2000);
+
+                // 2. Full Article
+                setStatus(true, "記事本文を執筆中...", "あなたの価値観を注入中");
+                let bodyPrompt = `以下の構成案を元に、Noteの記事本文を執筆してください。\n【構成案】${outlineMd}\n【執筆ルール】媒体: Note、Markdown形式、3000文字程度。`;
+                if (stance) bodyPrompt += `\n【重要：著者のスタンス】文章の端々に「${stance}」という価値観を反映させてください。`;
+                if (isPaid) bodyPrompt += `\n【ペイウォール】有料エリアの切り替え場所に「[[PAYWALL]]」を**1回だけ**挿入。`;
+
+                const articleMd = await callGemini(bodyPrompt);
+                let htmlContent = marked.parse(articleMd);
+                if (isPaid) {
+                    htmlContent = htmlContent.replace(
+                        '[[PAYWALL]]', 
+                        `<div class="paywall-container"><div class="paywall-line"></div><span class="paywall-label">🔒 ここから有料エリア</span></div><div class="paid-zone">`
+                    ) + '</div>';
+                }
+                document.getElementById('articleContent').innerHTML = htmlContent;
+                
+                // 🚀 Trigger Image Generation Automatically
+                generateImage(title, articleMd);
+
+                await sleep(2000);
+
+                // 3. Hashtags
+                const hashtagPrompt = `記事タイトル: ${title}\nおすすめハッシュタグ10個。半角スペース区切り。`;
+                let hashtags = await callGemini(hashtagPrompt);
+                hashtags = hashtags.trim().replace(/、/g, ' ').replace(/,/g, ' ');
+                renderHashtags(hashtags);
+                await sleep(2000);
+
+                // 4. Threads Post
+                setStatus(true, "Threads投稿を作成中...", "体言止め・ニュース結合");
+                let threadsPrompt = `
+                以下のNote記事の宣伝用Threads投稿文を作成。
+                【記事タイトル】${title}
+                【記事内容】${articleMd}
+                【ペルソナ】25歳女性マーケター。
+                【トーン】**体言止め多用**。賢く、リズム良く。「〜だよね」禁止。
+                【条件】3連投スレッド。1投稿目はフック重視。最近の業界ニュースやトレンドを絡める。
+                `;
+                if (stance) threadsPrompt += `\n【スタンス】「${stance}」という強い信念を感じさせる内容に。`;
+                if (isPaid) threadsPrompt += `\n【有料訴求】無料部分の価値と、有料部分の濃さをアピール。`;
+
+                const threadsText = await callGemini(threadsPrompt);
+                renderThreads(threadsText);
+
+                setStatus(false);
+
+            } catch (e) {
+                alert("エラー: " + e.message);
+                setStatus(false);
+            }
+        }
+
+        function renderHashtags(text) {
+            const container = document.getElementById('hashtagContent');
+            container.innerHTML = '';
+            const tags = text.match(/#\S+/g) || [];
+            if (tags.length === 0) { container.innerText = text; return; }
+            tags.forEach(tag => {
+                const span = document.createElement('span');
+                span.className = 'hashtag-chip';
+                span.innerText = tag;
+                container.appendChild(span);
+            });
+        }
+
+        function renderThreads(text) {
+            const container = document.getElementById('threadsContent');
+            container.innerHTML = '';
+            const posts = text.split('---').map(p => p.trim()).filter(p => p.length > 0);
+            posts.forEach((post, index) => {
+                const div = document.createElement('div');
+                div.className = "thread-item relative pl-8 pb-6";
+                div.innerHTML = `
+                    <div class="thread-line"></div>
+                    <div class="absolute left-0 top-0 w-6 h-6 rounded-full bg-white text-black flex items-center justify-center font-bold text-xs z-10">${index + 1}</div>
+                    <div class="text-sm text-gray-300 whitespace-pre-wrap">${post}</div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function copyArticle() {
+            const content = document.getElementById('articleContent').innerText;
+            navigator.clipboard.writeText(content).then(() => alert("記事本文をコピーしました！"));
+        }
+
+        function copyHashtags() {
+            const container = document.getElementById('hashtagContent');
+            const tags = Array.from(container.querySelectorAll('.hashtag-chip')).map(el => el.innerText).join(' ');
+            navigator.clipboard.writeText(tags).then(() => alert("ハッシュタグをコピーしました！"));
+        }
+
+        function copyThreads() {
+            const container = document.getElementById('threadsContent');
+            const text = Array.from(container.querySelectorAll('.thread-item .text-sm')).map(el => el.innerText).join('\n\n---\n\n');
+            navigator.clipboard.writeText(text).then(() => alert("Threads投稿をコピーしました！"));
+        }
+        
+        function backToTopics() {
+            document.getElementById('articleSection').classList.add('hidden');
+            document.getElementById('topicsSection').classList.remove('hidden');
+            setStatus(false);
+        }
+        
+        function resetAll() {
+            document.getElementById('inputSection').classList.remove('hidden');
+            document.getElementById('topicsSection').classList.add('hidden');
+            document.getElementById('articleSection').classList.add('hidden');
+            document.getElementById('keyword').value = '';
+        }
+    </script>
+</body>
+</html>
